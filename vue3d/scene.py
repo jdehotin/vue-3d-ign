@@ -76,6 +76,9 @@ from .polygone import (M_PAR_DEGRE_LAT, Polygone, analyser as analyser_polygone,
                        decouper_features, decouper_sources)
 from .bornes import BORNES_VERSION, bornes_pour_emprise, fetch_bornes
 from .dpe import DPE_VERSION, dpe_pour_emprise, fetch_dpe
+from .enp import ENP_VERSION, enp_pour_emprise, fetch_enp
+from .zones_humides import (ZONES_HUMIDES_VERSION, zones_humides_pour_emprise,
+                             lecteur as lecteur_zones_humides_defaut)
 from .eau import (COUCHE_COURS_EAU, COUCHE_SURFACES_EAU, eau_pour_emprise,
                   masque_eau)
 from .emprises import EMPRISES_VERSION, emprises_pour_emprise, fetch_emprises
@@ -257,6 +260,8 @@ NOM_OUVRAGES = f"ouvrages-v{OUVRAGES_VERSION}.json.gz"
 NOM_EMPRISES = f"emprises-v{EMPRISES_VERSION}.json.gz"
 NOM_RESEAUX = f"reseaux-v{RESEAUX_VERSION}.json.gz"
 NOM_POSTES_ENEDIS = f"postes-enedis-v{POSTES_ENEDIS_VERSION}.json.gz"
+NOM_ENP = f"enp-v{ENP_VERSION}.json.gz"
+NOM_ZONES_HUMIDES = f"zones-humides-v{ZONES_HUMIDES_VERSION}.json.gz"
 # Les couches de Géorisques (vue3d/georisques.py) : leur fichier et leur
 # assemblage. Jamais lues d'avance (voir le module).
 COUCHES_GEORISQUES = {
@@ -362,6 +367,19 @@ class ReseauxIndisponibles(RuntimeError):
 class PostesEnedisIndisponibles(RuntimeError):
     """L'API Enedis (postes HTA/BT) n'a pas répondu : rien n'est mis en cache,
     la scène reste affichée sans eux, réessayer plus tard."""
+
+
+class ENPIndisponibles(RuntimeError):
+    """Le WFS INPN n'a pas répondu : rien n'est mis en cache, la scène reste
+    affichée sans eux, réessayer plus tard."""
+
+
+class ZonesHumidesIndisponibles(RuntimeError):
+    """La base BDZH n'a pas pu être lue : rien n'est mis en cache."""
+
+
+class ZonesHumidesDesactivees(RuntimeError):
+    """Le service tourne sans base BDZH : la couche n'existe pas."""
 
 
 class GeorisquesIndisponibles(RuntimeError):
@@ -945,7 +963,8 @@ class Cache:
                  lire_postes_enedis=fetch_postes_enedis,
                  lire_vehicules=None, lire_panneaux=None, lire_nuage=fetch_nuage,
                  lire_dpe=fetch_dpe, lire_mer=fetch_mer,
-                 lire_bornes=fetch_bornes, lire_georisques=None):
+                 lire_bornes=fetch_bornes, lire_georisques=None,
+                 lire_enp=fetch_enp, lire_zones_humides=None):
         """`lire_georisques` : {couche: lecture d'une emprise}, pour les clés
         de COUCHES_GEORISQUES ; None, celles de vue3d/georisques.py.
         `lire_vehicules` : de `vehicules.lecteur()`, ou une doublure qui a
@@ -988,6 +1007,8 @@ class Cache:
         self.lire_dpe = lire_dpe
         self.lire_mer = lire_mer
         self.lire_bornes = lire_bornes
+        self.lire_enp = lire_enp
+        self.lire_zones_humides = lire_zones_humides
         self.lire_georisques = {**LECTURES_GEORISQUES, **(lire_georisques or {})}
         self._lectures = {}
         self._taches = {
@@ -1005,6 +1026,12 @@ class Cache:
             # Une lecture SQLite de quelques millisecondes.
             NOM_PANNEAUX: concurrent.futures.ThreadPoolExecutor(
                 max_workers=1, thread_name_prefix="panneaux"),
+            # ENP : onze couches WFS en parallèle, lecture longue.
+            NOM_ENP: concurrent.futures.ThreadPoolExecutor(
+                max_workers=2, thread_name_prefix="enp"),
+            # BDZH : une lecture SQLite comme les panneaux.
+            NOM_ZONES_HUMIDES: concurrent.futures.ThreadPoolExecutor(
+                max_workers=1, thread_name_prefix="zones-humides"),
         }
         if lire_vehicules:
             # Un seul fil pour toutes les détections : chacune occupe déjà
@@ -1473,6 +1500,44 @@ class Cache:
             lambda message: PanneauxIndisponibles(f"panneaux solaires illisibles : {message}"),
             lambda bbox, brut, scene: panneaux_pour_emprise(
                 *bbox, brut, polygone=zone if isinstance(zone, Polygone) else None), zone=zone)
+
+    def prelire_enp(self, lat, lon, zone=None):
+        """Lance la lecture des ENP en tâche de fond."""
+        self._prelire(NOM_ENP, lat, lon, self.lire_enp, zone)
+
+    def obtenir_enp(self, lat, lon, construire=construire, zone=None):
+        """Chemin du dossier où la couche ENP du point est écrite.
+
+        Raises:
+            ENPIndisponibles si le WFS INPN n'a pas répondu : rien n'est
+            écrit, la demande suivante réessaie.
+        """
+        return self._obtenir_couche(
+            NOM_ENP, lat, lon, construire, self.lire_enp,
+            lambda message: ENPIndisponibles(f"ENP illisibles : {message}"),
+            lambda bbox, brut, scene: enp_pour_emprise(*bbox, brut), zone=zone)
+
+    def prelire_zones_humides(self, lat, lon, zone=None):
+        """Lance la lecture BDZH en tâche de fond, si le service en a une."""
+        if self.lire_zones_humides:
+            self._prelire(NOM_ZONES_HUMIDES, lat, lon, self.lire_zones_humides, zone)
+
+    def obtenir_zones_humides(self, lat, lon, construire=construire, zone=None):
+        """Chemin du dossier où la couche des zones humides du point est écrite.
+
+        Raises:
+            ZonesHumidesDesactivees si le service tourne sans base BDZH.
+            ZonesHumidesIndisponibles si la base n'a pas pu être lue.
+        """
+        if not self.lire_zones_humides:
+            raise ZonesHumidesDesactivees("service lancé sans base BDZH")
+        return self._obtenir_couche(
+            NOM_ZONES_HUMIDES, lat, lon, construire, self.lire_zones_humides,
+            lambda message: ZonesHumidesIndisponibles(
+                f"zones humides illisibles : {message}"),
+            lambda bbox, brut, scene: zones_humides_pour_emprise(
+                *bbox, brut, polygone=zone if isinstance(zone, Polygone) else None),
+            zone=zone)
 
     def obtenir_dpe(self, lat, lon, construire=construire, zone=None):
         """Chemin du dossier où la couche des DPE du point est écrite.

@@ -13,6 +13,30 @@ messages de commit et dans les commentaires des modules.
 
 ## Scène v16 — 26 octobre 2026
 
+- **Couche Gaz, Espaces naturels protégés (ENP) et Zones humides** (2 décembre
+  2026) : trois nouvelles couches à part, visibles dans la vue 3D, la fenêtre
+  des couches et l'export IFC.
+  - **Gaz** : les canalisations de gaz déjà présentes dans `/api/reseaux`
+    (BD TOPO, `nature='Gaz'`) sont séparées côté page dans un groupe distinct
+    (`groupeGaz`, `#t-gaz`, `#x-gaz`, couche d'export `gaz`). Aucun changement
+    serveur ; le genre IFC est `reseau_gaz` → `IFCGEOGRAPHICELEMENT`.
+  - **Espaces naturels protégés** (`vue3d/enp.py`) : 11 types INPN lus en
+    parallèle depuis le WFS Carmen (ws.carmencarto.fr, Licence Ouverte 2.0) —
+    parcs nationaux, parcs régionaux, réserves, Natura 2000, APB, ZNIEFF 1 et
+    2, Ramsar. Un `400` pour un type inconnu est silencieux. Couche à part
+    (`NOM_ENP`, route `/api/enp`), aplats drapés sur le relief, colorés par
+    type. Genre IFC : `enp` → `IFCGEOGRAPHICELEMENT`.
+  - **Zones humides** (`vue3d/zones_humides.py`) : BD Zones Humides (OFB/IGN,
+    Licence Ouverte 2.0) stockée en SQLite avec index R-tree. L'import se fait
+    via `/admin/zones-humides` (interface HTML) et `POST /api/admin/bdzh`, après
+    vérification du rôle Administrateur dans Trimble Connect. Sans base, la
+    couche est silencieusement désactivée (`actif: false`). Genre IFC :
+    `zone_humide` → `IFCGEOGRAPHICELEMENT`.
+  - Registre des sources (`sources.py`) mis à jour : entrées ENP et zones
+    humides dans le thème « Environnement ».
+
+
+
 - **Postes HTA/BT gardés dans le contour** (25 novembre 2026) : en zone
   dessinée (`?poly=`), la couche Enedis dessinait et exportait tous les
   postes que l'API rendait pour la boîte englobante, hors contour compris ;

@@ -37,7 +37,9 @@ def test_les_couches_retirees_ne_reviennent_pas_au_catalogue():
 def test_sans_detecteur_ni_registre_les_detections_et_les_panneaux_sont_indisponibles():
     cat = {s["id"]: s for s in sources.catalogue()}
     assert not cat["detections"]["disponible"] and not cat["panneaux"]["disponible"]
-    assert all(s["disponible"] for i, s in cat.items() if i not in {"detections", "panneaux"})
+    assert not cat["zones_humides"]["disponible"]
+    optionnelles = {"detections", "panneaux", "zones_humides"}
+    assert all(s["disponible"] for i, s in cat.items() if i not in optionnelles)
 
 
 def test_un_detecteur_rend_les_detections_disponibles():

@@ -23,6 +23,7 @@ Trois modes, ceux que la page connaissait déjà :
 from .bornes import BORNES_VERSION
 from .dpe import DPE_VERSION
 from .emprises import EMPRISES_VERSION
+from .enp import ENP_VERSION
 from .georisques import GEORISQUES_VERSION
 from .nuage import NUAGE_VERSION
 from .ouvrages import OUVRAGES_VERSION
@@ -31,6 +32,7 @@ from .postes_enedis import POSTES_ENEDIS_VERSION
 from .reseaux import RESEAUX_VERSION
 from .scene import SCENE_VERSION
 from .vehicules import VEHICULES_VERSION
+from .zones_humides import ZONES_HUMIDES_VERSION
 
 LICENCE_OUVERTE = "Licence Ouverte 2.0"
 GEOSERVICES = "https://geoservices.ign.fr/"
@@ -90,6 +92,22 @@ SOURCES = (
      "description": "Débordement de cours d'eau, ruissellement et submersion marine, "
                     "par scénario (fréquent, moyen, rare), dans les territoires à "
                     "risque important d'inondation."},
+    {"id": "enp", "libelle": "Espaces naturels protégés", "theme": "Environnement",
+     "mode": "apres-scene", "version": ENP_VERSION,
+     "fournisseur": "MNHN/INPN — WFS ENP métropole",
+     "licence": LICENCE_OUVERTE,
+     "lien": "https://inpn.mnhn.fr/telechargement/cartes-et-information-geographique",
+     "description": "Parcs nationaux et régionaux, réserves naturelles, Natura 2000 "
+                    "(ZSC et ZPS), arrêtés de protection de biotope, ZNIEFF types 1 "
+                    "et 2, zones Ramsar."},
+    {"id": "zones_humides", "libelle": "Zones humides", "theme": "Environnement",
+     "mode": "apres-scene", "version": ZONES_HUMIDES_VERSION,
+     "fournisseur": "OFB/IGN — BD Zones Humides (BDZH)",
+     "licence": LICENCE_OUVERTE,
+     "lien": "https://www.data.gouv.fr/fr/datasets/bd-zones-humides/",
+     "description": "Prairies humides, marais, tourbières, vasières et autres milieux "
+                    "humides. Base locale mise à jour par l'administrateur "
+                    "(/admin/zones-humides)."},
     {"id": "detections", "libelle": "Lus sur l'orthophoto", "theme": "Mobilité",
      "mode": "apres-scene", "version": VEHICULES_VERSION,
      "fournisseur": "Orthophoto IGN, détection RTMDet-R ou YOLO11-OBB",
@@ -103,11 +121,17 @@ SOURCES = (
 )
 
 
-def catalogue(lire_vehicules=None, lire_panneaux=None):
-    """Les sources, et pour chacune si ce service sait la servir : les
-    détections demandent un détecteur (VUE3D_VEHICULES), les panneaux un
-    registre (VUE3D_PANNEAUX). Les autres sont toujours servies."""
-    disponibles = {"detections": bool(lire_vehicules and lire_vehicules.detecteurs),
-                   "panneaux": bool(lire_panneaux)}
+def catalogue(lire_vehicules=None, lire_panneaux=None, lire_zones_humides=None):
+    """Les sources, et pour chacune si ce service sait la servir.
+
+    Les détections demandent un détecteur (VUE3D_VEHICULES), les panneaux un
+    registre (VUE3D_PANNEAUX), les zones humides une base BDZH (VUE3D_BDZH ou
+    /admin/zones-humides). Les autres sont toujours servies.
+    """
+    disponibles = {
+        "detections": bool(lire_vehicules and lire_vehicules.detecteurs),
+        "panneaux": bool(lire_panneaux),
+        "zones_humides": bool(lire_zones_humides),
+    }
     return [dict(source, disponible=disponibles.get(source["id"], True))
             for source in SOURCES]
