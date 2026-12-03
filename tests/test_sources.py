@@ -32,6 +32,7 @@ def test_les_couches_retirees_ne_reviennent_pas_au_catalogue():
     # DVF, cimetières, RPG et chemins ont été retirés de la page et du serveur.
     ids = {s["id"] for s in sources.SOURCES}
     assert not ids & {"dvf", "cimetieres", "rpg", "chemins", "foret"}
+    assert "cadastre" in ids
 
 
 def test_sans_detecteur_ni_registre_les_detections_et_les_panneaux_sont_indisponibles():

@@ -21,6 +21,7 @@ Trois modes, ceux que la page connaissait déjà :
 """
 
 from .bornes import BORNES_VERSION
+from .cadastre import CADASTRE_VERSION
 from .dpe import DPE_VERSION
 from .emprises import EMPRISES_VERSION
 from .enp import ENP_VERSION
@@ -107,6 +108,12 @@ SOURCES = (
      "lien": "https://geoservices.ign.fr/",
      "description": "Zones humides effectives et tourbières déclarées au titre des BCAE "
                     "(Bonnes Conditions Agro-Environnementales), Géoplateforme IGN."},
+    {"id": "cadastre", "libelle": "Parcelles cadastrales", "theme": "Territoire",
+     "mode": "apres-scene", "version": CADASTRE_VERSION,
+     "fournisseur": "IGN — Parcellaire Express (Géoplateforme)",
+     "licence": LICENCE_OUVERTE, "lien": GEOSERVICES,
+     "description": "Parcelles cadastrales issues du Parcellaire Express IGN, "
+                    "avec section, numéro et superficie cadastrale."},
     {"id": "detections", "libelle": "Lus sur l'orthophoto", "theme": "Mobilité",
      "mode": "apres-scene", "version": VEHICULES_VERSION,
      "fournisseur": "Orthophoto IGN, détection RTMDet-R ou YOLO11-OBB",

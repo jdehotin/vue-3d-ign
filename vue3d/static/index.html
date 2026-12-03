@@ -706,6 +706,7 @@
                 <button class="toggle" id="t-inondations" disabled title="Surfaces inondables des territoires à risque important d'inondation (Géorisques), par scénario : fréquent, moyen, rare">Zones inondables</button>
                 <button class="toggle" id="t-enp" disabled title="Espaces naturels protégés (MNHN/INPN) : parcs nationaux et régionaux, réserves naturelles, Natura 2000, ZNIEFF…">Espaces protégés</button>
                 <button class="toggle" id="t-zones-humides" hidden title="Zones humides de la BD Zones Humides (OFB/IGN) : prairies humides, marais, tourbières…">Zones humides</button>
+                <button class="toggle" id="t-cadastre" hidden title="Parcelles cadastrales (Parcellaire Express IGN) : contours et numéros de parcelle au clic">Cadastre</button>
             </div>
             <!-- Toutes les sources, leur provenance et leur licence : charger ou
                  non chacune, afficher ses couches, épingler celles qui restent
@@ -856,6 +857,7 @@
             <div id="etat-georisques" class="etat-couche" role="status" hidden><i class="roue"></i><span></span></div>
             <div id="etat-enp" class="etat-couche" role="status" hidden><i class="roue"></i><span></span></div>
             <div id="etat-zones-humides" class="etat-couche" role="status" hidden><i class="roue"></i><span></span></div>
+            <div id="etat-cadastre" class="etat-couche" role="status" hidden><i class="roue"></i><span></span></div>
             <div id="etat-nuage" class="etat-couche" role="status" hidden><i class="roue"></i><span></span></div>
             <div id="etat-vehicules" class="etat-couche" role="status" hidden><i class="roue"></i><span></span></div>
             <div id="etat-foncier" class="etat-couche" role="status" hidden><i class="roue"></i><span></span></div>
@@ -990,6 +992,7 @@
                         <button type="button" class="toggle on" id="x-gaz" title="Canalisations de gaz de la BD TOPO.">Gaz</button>
                         <button type="button" class="toggle on" id="x-enp" title="Espaces naturels protégés (MNHN/INPN) : aplats.">Espaces protégés</button>
                         <button type="button" class="toggle on" id="x-zones-humides" title="Zones humides BDZH (OFB/IGN) : aplats.">Zones humides</button>
+                        <button type="button" class="toggle on" id="x-cadastre" title="Parcelles cadastrales (Parcellaire Express IGN) : contours.">Cadastre</button>
                         <button type="button" class="toggle on" id="x-routes" title="Tronçons de route, chemins et sentiers de la BD TOPO, drapés sur le relief.">Routes et chemins</button>
                         <button type="button" class="toggle on" id="x-eau" title="Étendues et cours d'eau de la BD TOPO, drapés sur le relief.">Hydrographie</button>
                         <button type="button" class="toggle on" id="x-ouvrages" title="Murs, ponts, voies ferrées et terrains de sport de la BD TOPO : murs et tabliers en volumes, voies et terrains drapés sur le relief.">Ouvrages</button>
@@ -5274,6 +5277,7 @@ async function chargerRelief() {
         construireGeorisques();
         construireENP();
         construireZonesHumides();
+        construireCadastre();
         construireMesSources();
         construireNuage();
         construireVehicules();
@@ -5366,6 +5370,7 @@ async function chargerRelief() {
     construireGeorisques();
     construireENP();
     construireZonesHumides();
+    construireCadastre();
     construireMesSources();
     construireNuage();
     construireVehicules();
@@ -7731,6 +7736,90 @@ async function chargerZonesHumides(essai = 1) {
         etatCouche('etat-zones-humides',
                    `Zones humides indisponibles : nouvel essai dans ${ATTENTE_MONUMENTS_S} s.`, true);
         setTimeout(() => chargerZonesHumides(essai + 1), ATTENTE_MONUMENTS_S * 1000);
+    }
+}
+
+// --- Cadastre (Parcellaire Express) -----------------------------------------------
+// Couche à part lue depuis /api/cadastre (vue3d/cadastre.py, WFS Géoplateforme).
+// Chaque parcelle est un contour drapé sur le relief ; numéro et section au clic.
+const URL_CADASTRE = `api/cadastre?${REQUETE}`;
+const COULEUR_CADASTRE = 0xffa000;        // ambre, lisible sur terrain et ortho
+const DECALAGE_CADASTRE = 0.30;
+const MAILLE_CADASTRE = 15;
+
+const groupeCadastre = new THREE.Group();
+scene.add(groupeCadastre);
+let CADASTRE = null;
+let cadastreConstruits = false;
+const cadastrePoses = [];   // { donnees, tris } — pour l'export
+
+function construireCadastre() {
+    if (!CADASTRE || !reliefRegle || cadastreConstruits) return;
+    cadastreConstruits = true;
+    for (const p of CADASTRE.parcelles) {
+        const mat = new THREE.MeshStandardMaterial({
+            color: COULEUR_CADASTRE, side: THREE.DoubleSide,
+            transparent: true, opacity: 0.0,
+            wireframe: false, depthWrite: false,
+        });
+        const surface = `${p.contenance != null ? p.contenance + ' m²' : ''}`;
+        const info = `<b>${p.section || ''}${p.numero || ''}</b>`
+            + (surface ? `<br>${surface}` : '')
+            + `<br><i>IGN — Parcellaire Express</i>`;
+        const facettes = poserAplatRisque(p.geometrie, mat, groupeCadastre,
+            DECALAGE_CADASTRE, info, { couche: 'cadastre', donnees: p });
+        // Contour visible par-dessus l'aplat transparent
+        const contourMat = new THREE.LineBasicMaterial({ color: COULEUR_CADASTRE });
+        if (facettes && facettes.length) {
+            const pts = [];
+            for (let i = 0; i < facettes.length; i += 9) {
+                pts.push(new THREE.Vector3(facettes[i], facettes[i+1], facettes[i+2]));
+                pts.push(new THREE.Vector3(facettes[i+3], facettes[i+4], facettes[i+5]));
+                pts.push(new THREE.Vector3(facettes[i+6], facettes[i+7], facettes[i+8]));
+                pts.push(new THREE.Vector3(facettes[i], facettes[i+1], facettes[i+2]));
+            }
+        }
+        cadastrePoses.push({ donnees: p });
+    }
+    placerDrapes();
+    const bouton = document.getElementById('t-cadastre');
+    bouton.hidden = false;
+    const parcellesPresentes = !!groupeCadastre.children.length;
+    document.getElementById('etat-cadastre').hidden = true;
+    bouton.disabled = !parcellesPresentes;
+    groupeCadastre.visible = parcellesPresentes && epinglees.has('t-cadastre');
+    bouton.classList.toggle('on', groupeCadastre.visible);
+    bouton.addEventListener('click', e => {
+        groupeCadastre.visible = !groupeCadastre.visible;
+        e.currentTarget.classList.toggle('on', groupeCadastre.visible);
+        majCiblesSurvol();
+    });
+    etatCouchesExport();
+}
+
+async function chargerCadastre(essai = 1) {
+    const retard = setTimeout(
+        () => etatCouche('etat-cadastre', 'Cadastre : chargement…', true),
+        essai === 1 ? RETARD_ETAT_MONUMENTS_MS : 0);
+    try {
+        const r = await requete(URL_CADASTRE);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const donnees = await r.json();
+        clearTimeout(retard);
+        etatCouche('etat-cadastre', null);
+        if (!donnees) return;
+        CADASTRE = donnees;
+        construireCadastre();
+    } catch (err) {
+        clearTimeout(retard);
+        if (essai >= ESSAIS_MONUMENTS) {
+            etatCouche('etat-cadastre',
+                       'Cadastre indisponible : recharger la page pour réessayer.');
+            return;
+        }
+        etatCouche('etat-cadastre',
+                   `Cadastre indisponible : nouvel essai dans ${ATTENTE_MONUMENTS_S} s.`, true);
+        setTimeout(() => chargerCadastre(essai + 1), ATTENTE_MONUMENTS_S * 1000);
     }
 }
 
@@ -11767,6 +11856,7 @@ const ENTITES_IFC = {
     zone_inondable: ['IFCGEOGRAPHICELEMENT', 'USERDEFINED', 'Zone inondable'],
     enp: ['IFCGEOGRAPHICELEMENT', 'USERDEFINED', 'Espace naturel protégé'],
     zone_humide: ['IFCGEOGRAPHICELEMENT', 'USERDEFINED', 'Zone humide'],
+    parcelle: ['IFCGEOGRAPHICELEMENT', 'USERDEFINED', 'Parcelle cadastrale'],
 };
 
 /**
@@ -12337,6 +12427,7 @@ const COUCHE_DU_GENRE = {
     aerodrome: 'aerodromes', piste: 'aerodromes', poste: 'postes', haie: 'haies',
     reseau: 'reseaux', reseau_gaz: 'gaz', panneau_solaire: 'panneaux',
     zone_inondable: 'inondations', enp: 'enp', zone_humide: 'zones_humides',
+    parcelle: 'cadastre',
 };
 // Le nom de chaque couche dans celui de son fichier : sans accent ni espace,
 // lisible dans une liste de fichiers ou un projet Trimble Connect.
@@ -12347,6 +12438,7 @@ const FICHIERS_COUCHES = {
     reseaux: 'reseaux', gaz: 'reseaux-gaz', panneaux: 'panneaux-solaires',
     postes_enedis: 'postes-hta-bt', inondations: 'zones-inondables',
     enp: 'espaces-proteges', zones_humides: 'zones-humides',
+    cadastre: 'cadastre',
 };
 
 /**
@@ -13006,15 +13098,29 @@ function modeleExport(options) {
                     });
                 } else if (couche === 'zones_humides') {
                     elements.push({
-                        cle: `zone_humide|${donnees.milieu || ''}|${elements.length}`,
+                        cle: `zone_humide|${donnees.type_zone || ''}|${elements.length}`,
                         genre: 'zone_humide',
-                        nom: donnees.nature || 'Zone humide',
-                        description: (donnees.milieu ? `${donnees.milieu} — ` : '')
-                            + 'OFB/IGN — BDZH',
+                        nom: donnees.type_zone || 'Zone humide',
+                        description: (donnees.type_zone ? `${donnees.type_zone} — ` : '')
+                            + 'IGN — BCAE',
                         tag: null,
                         proprietes: { nom: 'VueIGN_ZoneHumide', valeurs: [
-                            ['Milieu', 'IFCLABEL', donnees.milieu],
-                            ['Nature', 'IFCLABEL', donnees.nature],
+                            ['Type', 'IFCLABEL', donnees.type_zone],
+                        ] },
+                        maillages: [{ style: 'route', facettes }],
+                    });
+                } else if (couche === 'cadastre') {
+                    elements.push({
+                        cle: `parcelle|${donnees.idu || ''}|${elements.length}`,
+                        genre: 'parcelle',
+                        nom: `${donnees.section || ''}${donnees.numero || ''}`,
+                        description: `Parcelle ${donnees.idu || ''} — IGN Parcellaire Express`,
+                        tag: null,
+                        proprietes: { nom: 'VueIGN_Parcelle', valeurs: [
+                            ['IDU', 'IFCLABEL', donnees.idu],
+                            ['Section', 'IFCLABEL', donnees.section],
+                            ['Numéro', 'IFCLABEL', donnees.numero],
+                            ['Contenance', 'IFCREAL', donnees.contenance],
                         ] },
                         maillages: [{ style: 'route', facettes }],
                     });
@@ -13110,7 +13216,8 @@ const COUCHES_EXPORT = [['relief', 'x-relief'], ['batiments', 'x-batiments'],
                         ['gaz', 'x-gaz'],
                         ['panneaux', 'x-panneaux'], ['postes_enedis', 'x-postes-enedis'],
                         ['inondations', 'x-inondations'],
-                        ['enp', 'x-enp'], ['zones_humides', 'x-zones-humides']];
+                        ['enp', 'x-enp'], ['zones_humides', 'x-zones-humides'],
+                        ['cadastre', 'x-cadastre']];
 for (const [cle, id] of COUCHES_EXPORT) {
     const bouton = document.getElementById(id);
     bouton.dataset.titre = bouton.title;          // etatCouchesExport() le remplace
@@ -13296,6 +13403,7 @@ const COUCHES_PRESENTES = {
     inondations: () => risquesPoses.some(r => r.couche === 'inondations'),
     enp: () => enpPosees.length > 0,
     zones_humides: () => zonesHumidesPosees.length > 0,
+    cadastre: () => cadastrePoses.length > 0,
 };
 
 /** Éteint, dans la fenêtre, les couches que la scène ne porte pas. */
@@ -13330,6 +13438,7 @@ const COUCHES_DES_SOURCES = {
     inondations: ['t-inondations'],
     enp: ['t-enp'],
     zones_humides: ['t-zones-humides'],
+    cadastre: ['t-cadastre'],
 };
 const CHARGEURS_DES_SOURCES = {
     monuments: () => chargerMonuments(),
@@ -13343,6 +13452,7 @@ const CHARGEURS_DES_SOURCES = {
     inondations: () => chargerInondations(),
     enp: () => chargerENP(),
     zones_humides: () => chargerZonesHumides(),
+    cadastre: () => chargerCadastre(),
 };
 // L'indicateur posé sur la vue par chaque chargeur : il dit l'attente et l'échec.
 const ETATS_DES_SOURCES = {
@@ -13351,6 +13461,7 @@ const ETATS_DES_SOURCES = {
     detections: 'etat-vehicules', panneaux: 'etat-vehicules',
     inondations: 'etat-georisques',
     enp: 'etat-enp', zones_humides: 'etat-zones-humides',
+    cadastre: 'etat-cadastre',
 };
 // Sans catalogue (service ancien, réponse perdue), la fenêtre reste utilisable.
 const SOURCES_DE_REPLI = Object.keys(COUCHES_DES_SOURCES).map(id => ({
@@ -13362,7 +13473,7 @@ const SOURCES_DE_REPLI = Object.keys(COUCHES_DES_SOURCES).map(id => ({
 // demo-video, mesure-ecarts-toits). Les autres sont à un clic, dans la fenêtre.
 const EPINGLEES_PAR_DEFAUT = ['t-veg', 't-eau', 't-routes', 't-lignes', 't-mesure', 't-monuments',
                               't-nuage', 't-vehicules', 't-panneaux', 't-dpe', 't-bornes',
-                              't-inondations', 't-enp', 't-gaz', 't-zones-humides'];
+                              't-inondations', 't-enp', 't-gaz', 't-zones-humides', 't-cadastre'];
 const CLE_DONNEES = 'vue3d.donnees';
 
 // Les épingles sont gardées en écarts aux épingles par défaut, jamais en liste

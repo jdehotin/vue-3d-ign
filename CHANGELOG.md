@@ -13,6 +13,17 @@ messages de commit et dans les commentaires des modules.
 
 ## Scène v16 — 26 octobre 2026
 
+- **Couche Cadastre** (3 décembre 2026) : parcelles cadastrales issues du WFS
+  Parcellaire Express de la Géoplateforme IGN
+  (`CADASTRALPARCELS.PARCELLAIRE_EXPRESS:parcelle`). Couche à part
+  (`NOM_CADASTRE`, route `/api/cadastre`), contours drapés sur le relief en
+  ambre, numéro de parcelle (section + numéro) et superficie cadastrale en
+  infobulle au clic. Sondage COUNT=1 + plafond 2 000 objets. Présente dans
+  l'AFFICHAGE par défaut, exportable en IFC et CityGML (genre `parcelle` →
+  `IFCGEOGRAPHICELEMENT`).
+
+
+
 - **Couche Gaz, Espaces naturels protégés (ENP) et Zones humides** (2 décembre
   2026) : trois nouvelles couches à part, visibles dans la vue 3D, la fenêtre
   des couches et l'export IFC.
