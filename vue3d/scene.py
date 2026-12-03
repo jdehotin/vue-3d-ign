@@ -78,7 +78,7 @@ from .bornes import BORNES_VERSION, bornes_pour_emprise, fetch_bornes
 from .dpe import DPE_VERSION, dpe_pour_emprise, fetch_dpe
 from .enp import ENP_VERSION, enp_pour_emprise, fetch_enp
 from .zones_humides import (ZONES_HUMIDES_VERSION, zones_humides_pour_emprise,
-                             lecteur as lecteur_zones_humides_defaut)
+                             fetch_zones_humides)
 from .eau import (COUCHE_COURS_EAU, COUCHE_SURFACES_EAU, eau_pour_emprise,
                   masque_eau)
 from .emprises import EMPRISES_VERSION, emprises_pour_emprise, fetch_emprises
@@ -375,11 +375,7 @@ class ENPIndisponibles(RuntimeError):
 
 
 class ZonesHumidesIndisponibles(RuntimeError):
-    """La base BDZH n'a pas pu être lue : rien n'est mis en cache."""
-
-
-class ZonesHumidesDesactivees(RuntimeError):
-    """Le service tourne sans base BDZH : la couche n'existe pas."""
+    """Le WFS BCAE n'a pas répondu : rien n'est mis en cache."""
 
 
 class GeorisquesIndisponibles(RuntimeError):
@@ -964,7 +960,7 @@ class Cache:
                  lire_vehicules=None, lire_panneaux=None, lire_nuage=fetch_nuage,
                  lire_dpe=fetch_dpe, lire_mer=fetch_mer,
                  lire_bornes=fetch_bornes, lire_georisques=None,
-                 lire_enp=fetch_enp, lire_zones_humides=None):
+                 lire_enp=fetch_enp, lire_zones_humides=fetch_zones_humides):
         """`lire_georisques` : {couche: lecture d'une emprise}, pour les clés
         de COUCHES_GEORISQUES ; None, celles de vue3d/georisques.py.
         `lire_vehicules` : de `vehicules.lecteur()`, ou une doublure qui a
@@ -1518,19 +1514,15 @@ class Cache:
             lambda bbox, brut, scene: enp_pour_emprise(*bbox, brut), zone=zone)
 
     def prelire_zones_humides(self, lat, lon, zone=None):
-        """Lance la lecture BDZH en tâche de fond, si le service en a une."""
-        if self.lire_zones_humides:
-            self._prelire(NOM_ZONES_HUMIDES, lat, lon, self.lire_zones_humides, zone)
+        """Lance la lecture du WFS BCAE en tâche de fond."""
+        self._prelire(NOM_ZONES_HUMIDES, lat, lon, self.lire_zones_humides, zone)
 
     def obtenir_zones_humides(self, lat, lon, construire=construire, zone=None):
         """Chemin du dossier où la couche des zones humides du point est écrite.
 
         Raises:
-            ZonesHumidesDesactivees si le service tourne sans base BDZH.
-            ZonesHumidesIndisponibles si la base n'a pas pu être lue.
+            ZonesHumidesIndisponibles si le WFS BCAE n'a pas répondu.
         """
-        if not self.lire_zones_humides:
-            raise ZonesHumidesDesactivees("service lancé sans base BDZH")
         return self._obtenir_couche(
             NOM_ZONES_HUMIDES, lat, lon, construire, self.lire_zones_humides,
             lambda message: ZonesHumidesIndisponibles(

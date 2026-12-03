@@ -26,12 +26,14 @@ messages de commit et dans les commentaires des modules.
     2, Ramsar. Un `400` pour un type inconnu est silencieux. Couche à part
     (`NOM_ENP`, route `/api/enp`), aplats drapés sur le relief, colorés par
     type. Genre IFC : `enp` → `IFCGEOGRAPHICELEMENT`.
-  - **Zones humides** (`vue3d/zones_humides.py`) : BD Zones Humides (OFB/IGN,
-    Licence Ouverte 2.0) stockée en SQLite avec index R-tree. L'import se fait
-    via `/admin/zones-humides` (interface HTML) et `POST /api/admin/bdzh`, après
-    vérification du rôle Administrateur dans Trimble Connect. Sans base, la
-    couche est silencieusement désactivée (`actif: false`). Genre IFC :
-    `zone_humide` → `IFCGEOGRAPHICELEMENT`.
+  - **Zones humides** (`vue3d/zones_humides.py`) : remplacé la BD Zones Humides
+    SQLite (OFB/IGN) par le WFS BCAE de la Géoplateforme IGN
+    (`TOURBIERES_ZONES-HUMIDES.BCAE:bcae`). La couche est toujours disponible,
+    sans configuration ; deux types : « zone humide effective » (bleu foncé)
+    et « tourbière » (brun). Chaque scène fait un sondage COUNT=1 pour connaître
+    le total avant de tout lire (plafonné à 2 000 objets). Le mécanisme
+    d'import SQLite (`/admin/zones-humides`, `POST /api/admin/bdzh`) est
+    supprimé. Genre IFC : `zone_humide` → `IFCGEOGRAPHICELEMENT`.
   - Registre des sources (`sources.py`) mis à jour : entrées ENP et zones
     humides dans le thème « Environnement ».
 

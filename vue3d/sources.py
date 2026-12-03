@@ -102,12 +102,11 @@ SOURCES = (
                     "et 2, zones Ramsar."},
     {"id": "zones_humides", "libelle": "Zones humides", "theme": "Environnement",
      "mode": "apres-scene", "version": ZONES_HUMIDES_VERSION,
-     "fournisseur": "OFB/IGN — BD Zones Humides (BDZH)",
+     "fournisseur": "IGN — BCAE (Géoplateforme)",
      "licence": LICENCE_OUVERTE,
-     "lien": "https://www.data.gouv.fr/fr/datasets/bd-zones-humides/",
-     "description": "Prairies humides, marais, tourbières, vasières et autres milieux "
-                    "humides. Base locale mise à jour par l'administrateur "
-                    "(/admin/zones-humides)."},
+     "lien": "https://geoservices.ign.fr/",
+     "description": "Zones humides effectives et tourbières déclarées au titre des BCAE "
+                    "(Bonnes Conditions Agro-Environnementales), Géoplateforme IGN."},
     {"id": "detections", "libelle": "Lus sur l'orthophoto", "theme": "Mobilité",
      "mode": "apres-scene", "version": VEHICULES_VERSION,
      "fournisseur": "Orthophoto IGN, détection RTMDet-R ou YOLO11-OBB",
@@ -121,7 +120,7 @@ SOURCES = (
 )
 
 
-def catalogue(lire_vehicules=None, lire_panneaux=None, lire_zones_humides=None):
+def catalogue(lire_vehicules=None, lire_panneaux=None):
     """Les sources, et pour chacune si ce service sait la servir.
 
     Les détections demandent un détecteur (VUE3D_VEHICULES), les panneaux un
@@ -131,7 +130,6 @@ def catalogue(lire_vehicules=None, lire_panneaux=None, lire_zones_humides=None):
     disponibles = {
         "detections": bool(lire_vehicules and lire_vehicules.detecteurs),
         "panneaux": bool(lire_panneaux),
-        "zones_humides": bool(lire_zones_humides),
     }
     return [dict(source, disponible=disponibles.get(source["id"], True))
             for source in SOURCES]

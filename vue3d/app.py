@@ -17,10 +17,7 @@
     GET /api/vehicules?lat=…&lon=…&detecteur=…   les véhicules vus d'un détecteur du service
     GET /api/panneaux?lat=…&lon=…    les panneaux solaires du registre, si le service en a un
     GET /api/enp?lat=…&lon=…         les espaces naturels protégés (INPN), couche à part
-    GET /api/zones_humides?lat=…&lon=…  les zones humides BDZH, couche à part ; `actif: false`
-                                   si la base n'est pas configurée (VUE3D_BDZH)
-    GET /admin/zones-humides         interface d'import BDZH (réservé aux admins TC)
-    POST /api/admin/bdzh?projet=…   remplace la base BDZH après vérification du rôle admin TC
+    GET /api/zones_humides?lat=…&lon=…  zones humides et tourbières BCAE (Géoplateforme IGN)
     GET /api/dpe?lat=…&lon=…         les DPE de l'ADEME, à la demande de la page seulement
     GET /api/bornes?lat=…&lon=…      les bornes de recharge (IRVE, data.gouv.fr), de même
     GET /api/georisques/<couche>?lat=…&lon=…   inondations (surfaces inondables des TRI)
@@ -81,7 +78,6 @@ from .postes_enedis import fetch_postes_enedis
 from .panneaux import REGISTRE_LICENCE
 from .polygone import Polygone
 from .panneaux import lecteur as lecteur_panneaux
-from .zones_humides import lecteur as lecteur_zones_humides
 from .scene import (COUCHES_GEORISQUES, GeorisquesIndisponibles)
 from .scene import (NOM_BORNES, NOM_DPE, NOM_EMPRISES, NOM_ENP,
                     NOM_MONUMENTS,
@@ -98,7 +94,7 @@ from .scene import (NOM_BORNES, NOM_DPE, NOM_EMPRISES, NOM_ENP,
                     ReconstructionRefusee, ReseauxIndisponibles,
                     SceneIncomplete,
                     VehiculesDesactives, VehiculesIndisponibles, point_normalise,
-                    ZonesHumidesDesactivees, ZonesHumidesIndisponibles,
+                    ZonesHumidesIndisponibles,
                     zone_normalisee)
 
 from .scene import aire_avertissement_m2, aire_max_m2
@@ -475,12 +471,12 @@ def creer_app(dossier_cache=None, construire=construire_scene, lire_monuments=fe
     `construire`, `lire_monuments`, `lire_ouvrages`, `lire_emprises`,
     `lire_reseaux`, `lire_postes_enedis`, `lire_vehicules`,
     `lire_panneaux`, `lire_nuage`, `lire_dpe`, `lire_mer` et
-    `lire_bornes` sont injectables
-    pour les tests, qui n'appellent ni l'IGN, ni Overpass, ni l'ADEME, ni
-    data.gouv, et ne chargent aucun réseau ni registre. `lire_vehicules` :
-    de `vehicules.lecteur()` ; None, le service n'a ni véhicules, ni piscines,
-    ni navires.
+    `lire_bornes` sont injectables pour les tests, qui n'appellent ni
+    l'IGN, ni Overpass, ni l'ADEME, ni data.gouv, et ne chargent aucun
+    réseau ni registre. `lire_vehicules` : de `vehicules.lecteur()` ;
+    None, le service n'a ni véhicules, ni piscines, ni navires.
     `lire_panneaux` : de `panneaux.lecteur()` ; None, pas de panneaux.
+    `lire_enp` et `lire_zones_humides` : injectables pour les tests.
     `lire_tuile` : (couche, z, x, y) -> octets d'une tuile WMTS de l'IGN.
     `quota` : scènes neuves par heure et par adresse IP, 0 sans limite ;
     `proxy` : proxys devant le service, dont on croit `X-Forwarded-For`.
@@ -503,15 +499,6 @@ def creer_app(dossier_cache=None, construire=construire_scene, lire_monuments=fe
     # Absolu : send_from_directory résout un chemin relatif depuis le dossier
     # de l'application, pas depuis le répertoire courant — avec
     # VUE3D_CACHE=./cache, l'orthophoto répondait 404.
-    # Chemin de la base BDZH : VUE3D_BDZH ou dossier_cache/bdzh.sqlite.
-    # Toujours calculé pour que /api/admin/bdzh sache où écrire.
-    bdzh = os.environ.get("VUE3D_BDZH", "").strip()
-    if not bdzh:
-        bdzh = os.path.join(
-            os.path.abspath(dossier_cache or os.environ.get("VUE3D_CACHE", "/tmp/vue3d-cache")),
-            "bdzh.sqlite")
-    if lire_zones_humides is None:
-        lire_zones_humides = lecteur_zones_humides(bdzh)
     cache = Cache(os.path.abspath(dossier_cache or os.environ.get("VUE3D_CACHE", "/tmp/vue3d-cache")),
                   lire_monuments=lire_monuments, lire_ouvrages=lire_ouvrages,
                   lire_emprises=lire_emprises, lire_reseaux=lire_reseaux,
@@ -762,10 +749,8 @@ def creer_app(dossier_cache=None, construire=construire_scene, lire_monuments=fe
                                 "Rien n'a été mis en cache : réessayez dans quelques instants.")
         except ZonesHumidesIndisponibles as exc:
             app.logger.warning("Zones humides indisponibles pour %s : %s", p, exc)
-            return None, erreur(503, f"La base BDZH n'a pas pu être lue ({exc}). "
+            return None, erreur(503, f"Le WFS BCAE n'a pas répondu ({exc}). "
                                 "Rien n'a été mis en cache : réessayez dans quelques instants.")
-        except ZonesHumidesDesactivees as exc:
-            return None, erreur(400, str(exc))
         except VehiculesDesactives as exc:
             return None, erreur(400, f"{exc} : détecteurs de ce service : "
                                 f"{', '.join(cache.lire_vehicules.detecteurs) or 'aucun'}.")
@@ -984,129 +969,12 @@ def creer_app(dossier_cache=None, construire=construire_scene, lire_monuments=fe
 
     @app.get("/api/zones_humides")
     def zones_humides():
-        """Les zones humides BDZH, demandées par la page une fois la scène
-        affichée. `actif: false` si la base n'est pas configurée."""
-        if not cache.lire_zones_humides:
-            reponse = jsonify({"actif": False, "zones": []})
-            reponse.headers["Cache-Control"] = "no-store"
-            return reponse
+        """Zones humides et tourbières BCAE (Géoplateforme IGN), demandées
+        par la page une fois la scène affichée."""
         dossier, err = dossier_scene(couche=NOM_ZONES_HUMIDES)
         if err:
             return err
         return servir_gzip(dossier, NOM_ZONES_HUMIDES)
-
-    @app.get("/admin/zones-humides")
-    def admin_zones_humides():
-        """Interface d'administration pour la mise à jour de la BDZH."""
-        return send_from_directory(
-            os.path.join(ICI, "static"), "admin-bdzh.html"
-        )
-
-    @app.post("/api/admin/bdzh")
-    def admin_bdzh():
-        """Import d'un GeoJSON BDZH : vérifie le rôle administrateur dans
-        Trimble Connect, construit le SQLite, remplace le lecteur en mémoire."""
-        import gzip
-        import io
-        import tempfile
-
-        from .zones_humides import preparer, Lecteur
-
-        projet = request.args.get("projet", "").strip()
-        if not projet:
-            return erreur(400, "Paramètre `projet` requis.")
-        jeton = (request.headers.get("Authorization") or "").removeprefix("Bearer ").strip()
-        if not jeton:
-            return erreur(401, "En-tête Authorization manquant.")
-        if "fichier" not in request.files:
-            return erreur(400, "Fichier GeoJSON manquant (champ `fichier`).")
-
-        # Vérification du rôle administrateur dans Trimble Connect
-        origine_tc = None
-        for origine in ORIGINES_CONNECT:
-            try:
-                r = requests.get(
-                    f"{origine}/tc/api/2.0/projects/{projet}/members",
-                    headers={"Authorization": f"Bearer {jeton}"},
-                    timeout=10,
-                )
-                if r.status_code == 200:
-                    origine_tc = origine
-                    membres = _donnees(r)
-                    break
-                if r.status_code in (401, 403):
-                    return erreur(r.status_code,
-                                  "Jeton refusé ou droits insuffisants sur ce projet.")
-            except requests.RequestException:
-                continue
-        if origine_tc is None:
-            return erreur(502, "Impossible de joindre l'API Trimble Connect.")
-
-        # Chercher l'utilisateur courant et vérifier son rôle
-        # L'API /me retourne l'utilisateur authentifié
-        try:
-            r_me = requests.get(
-                f"{origine_tc}/tc/api/2.0/users/me",
-                headers={"Authorization": f"Bearer {jeton}"},
-                timeout=10,
-            )
-            r_me.raise_for_status()
-            moi = _donnees(r_me)
-            mon_id = moi.get("userId") or moi.get("id")
-        except requests.RequestException as exc:
-            return erreur(502, f"Impossible de lire le profil utilisateur : {exc}")
-
-        est_admin = False
-        if isinstance(membres, list):
-            for m in membres:
-                uid = m.get("userId") or m.get("id")
-                if uid and str(uid) == str(mon_id):
-                    est_admin = (m.get("role") or "").lower() == "administrator"
-                    break
-        if not est_admin:
-            return erreur(403, "Vous n'êtes pas administrateur de ce projet Trimble Connect.")
-
-        # Lecture du fichier GeoJSON (plain ou .gz)
-        fichier = request.files["fichier"]
-        try:
-            donnees = fichier.read()
-            if fichier.filename and fichier.filename.endswith(".gz"):
-                donnees = gzip.decompress(donnees)
-            collection = json.loads(donnees.decode("utf-8"))
-        except Exception as exc:
-            return erreur(400, f"Impossible de lire le GeoJSON : {exc}")
-        if collection.get("type") != "FeatureCollection":
-            return erreur(400, "Le fichier doit être un GeoJSON FeatureCollection.")
-
-        # Construction du SQLite dans un fichier temporaire puis remplacement atomique
-        try:
-            fd, tmp = tempfile.mkstemp(suffix=".sqlite",
-                                       dir=os.path.dirname(bdzh))
-            os.close(fd)
-            n = preparer(collection, tmp)
-            os.replace(tmp, bdzh)
-        except Exception as exc:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            return erreur(500, f"Erreur lors de la construction de la base : {exc}")
-
-        # Mise à jour du lecteur en mémoire
-        nouveau_lecteur = Lecteur(bdzh)
-        cache.lire_zones_humides = nouveau_lecteur
-        # Invalider le cache de la couche pour forcer le recalcul
-        import glob as _glob
-        for f in _glob.glob(os.path.join(cache.dossier, "**", f"*{NOM_ZONES_HUMIDES}"),
-                            recursive=True):
-            try:
-                os.unlink(f)
-            except OSError:
-                pass
-
-        reponse = jsonify({"ok": True, "zones": n})
-        reponse.headers["Cache-Control"] = "no-store"
-        return reponse
 
     @app.get("/api/georisques/<couche>")
     def georisques(couche):
@@ -1321,8 +1189,7 @@ def creer_app(dossier_cache=None, construire=construire_scene, lire_monuments=fe
         """Le catalogue des sources, pour la fenêtre « Données » de la page :
         provenance, licence, version, et ce que ce service sait servir. Jamais
         gardé : le service peut être relancé avec un détecteur ou un registre."""
-        reponse = jsonify({"sources": catalogue(cache.lire_vehicules, cache.lire_panneaux,
-                                                cache.lire_zones_humides)})
+        reponse = jsonify({"sources": catalogue(cache.lire_vehicules, cache.lire_panneaux)})
         reponse.headers["Cache-Control"] = "no-store"
         return reponse
 

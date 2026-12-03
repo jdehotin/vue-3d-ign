@@ -7668,9 +7668,8 @@ async function chargerENP(essai = 1) {
 // Chaque zone est un aplat semi-transparent drapé sur le relief, coloré par milieu.
 const URL_ZONES_HUMIDES = `api/zones_humides?${REQUETE}`;
 const COULEUR_ZONE_HUMIDE = {
-    Continental: 0x1565c0,
-    Marin:       0x006064,
-    Côtier:      0x00838f,
+    "zone humide effective": 0x1565c0,
+    "tourbière":             0x4e342e,
 };
 const DECALAGE_ZONES_HUMIDES = 0.25;
 const MAILLE_ZONES_HUMIDES = 15;
@@ -7685,13 +7684,12 @@ function construireZonesHumides() {
     if (!ZONES_HUMIDES || !reliefRegle || zonesHumidesConstruites) return;
     zonesHumidesConstruites = true;
     for (const z of ZONES_HUMIDES.zones) {
-        const couleur = COULEUR_ZONE_HUMIDE[z.milieu] || 0x0288d1;
+        const couleur = COULEUR_ZONE_HUMIDE[z.type_zone] || 0x0288d1;
         const mat = new THREE.MeshStandardMaterial({
             color: couleur, roughness: 0.9, transparent: true, opacity: 0.35, depthWrite: false,
             polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-        const info = `<b>${z.nature || 'Zone humide'}</b>`
-            + (z.milieu ? `<br>${echapper(z.milieu)}` : '')
-            + '<br><i>OFB/IGN — BDZH</i>';
+        const info = `<b>${z.type_zone || 'Zone humide'}</b>`
+            + '<br><i>IGN — BCAE</i>';
         poserAplatRisque(z.geometrie, mat, groupeZonesHumides, DECALAGE_ZONES_HUMIDES, info,
             { couche: 'zones_humides', donnees: z });
         zonesHumidesPosees.push({ donnees: z });
@@ -7720,7 +7718,7 @@ async function chargerZonesHumides(essai = 1) {
         const donnees = await r.json();
         clearTimeout(retard);
         etatCouche('etat-zones-humides', null);
-        if (!donnees || (!donnees.actif && !(donnees.zones || []).length)) return;
+        if (!donnees) return;
         ZONES_HUMIDES = donnees;
         construireZonesHumides();
     } catch (err) {
