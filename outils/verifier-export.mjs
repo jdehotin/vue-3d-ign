@@ -549,6 +549,12 @@ const classerMurs = nz => nz < -0.5 ? 'GroundSurface' : nz <= 0.5 ? 'WallSurface
         proprietes: { nom: 'VueIGN_TerrainSport', valeurs: [['Nature', 'IFCLABEL', 'Terrain de tennis']] },
         maillages: [{ style: 'tennis', facettes: facettesIfc([0, 0.1, 6, 4, 0.1, 6, 4, 0.1, 10,
                                                             0, 0.1, 6, 4, 0.1, 10, 0, 0.1, 10]) }] },
+      { cle: 'ligne_sncf|475000|0', genre: 'ligne_sncf', nom: 'Ligne 475000',
+        description: 'Exploitée — SNCF Open Data',
+        proprietes: { nom: 'VueIGN_LigneSNCF', valeurs: [['CodeLigne', 'IFCLABEL', '475000'],
+                                                          ['Statut', 'IFCLABEL', 'Exploitée']] },
+        maillages: [{ style: 'route', facettes: facettesIfc([-3, 0.05, -6, 3, 0.05, -6, 3, 0.05, -2,
+                                                            -3, 0.05, -6, 3, 0.05, -2, -3, 0.05, -2]) }] },
       { cle: 'voie_ferree|scene', genre: 'voie_ferree', nom: 'Voies ferrées',
         description: 'Ballast et files de rail de 1 tronçon(s) (BD TOPO)',
         proprietes: { nom: 'VueIGN_VoieFerree', valeurs: [['NombreDeTroncons', 'IFCINTEGER', 1]] },
@@ -570,7 +576,7 @@ const classerMurs = nz => nz < -0.5 ? 'GroundSurface' : nz <= 0.5 ? 'WallSurface
   // Un style n'a pas de GlobalId : son nom, s'il faisait 22 lettres,
   // passerait pour un.
   const guids = [...texte.matchAll(/^#\d+=IFC(?!SURFACESTYLE)\w+\('([0-9A-Za-z_$]{22})'/gm)].map(m => m[1]);
-  verifier(guids.length === 43 && new Set(guids).size === guids.length, `IFC : ${guids.length} GlobalId, tous distincts`);
+  verifier(guids.length === 46 && new Set(guids).size === guids.length, `IFC : ${guids.length} GlobalId, tous distincts`);
   verifier(!/Vide/.test(texte), 'IFC : un élément sans triangle est omis');
   verifier(texte.startsWith('ISO-10303-21;\nHEADER;') && texte.endsWith('END-ISO-10303-21;\n'), 'IFC : en-tête et fin ISO 10303-21');
   verifier(/IFCTRIANGULATEDFACESET\(#\d+,\$,\.T\./.test(texte) && /IFCTRIANGULATEDFACESET\(#\d+,\$,\.F\./.test(texte),
@@ -709,10 +715,10 @@ const classerMurs = nz => nz < -0.5 ? 'GroundSurface' : nz <= 0.5 ? 'WallSurface
   const compte = nom => (gml.match(new RegExp(`<${nom}[ >]`, 'g')) || []).length;
   verifier(compte('bldg:Building') === 2 && compte('bldg:RoofSurface') === 4 && compte('bldg:WallSurface') === 14
            && compte('bldg:GroundSurface') === 3 && compte('veg:SolitaryVegetationObject') === 1
-           && compte('gen:GenericCityObject') === 9 && compte('gml:Triangle') === 32,
+           && compte('gen:GenericCityObject') === 10 && compte('gml:Triangle') === 32,
            `CityGML : 2 bâtiments (${compte('bldg:RoofSurface')} toits, ${compte('bldg:WallSurface')} murs dont 2 pignons, `
            + `${compte('bldg:GroundSurface')} sols, dessus des murs omis sous un toit), 1 arbre, `
-           + `${compte('gen:GenericCityObject')} objets génériques (masse, route, cours d'eau, pylône, ligne, mur, pont, terrain, voies), `
+           + `${compte('gen:GenericCityObject')} objets génériques (masse, route, cours d'eau, pylône, ligne, ligne SNCF, mur, pont, terrain, voies), `
            + `${compte('gml:Triangle')} triangles de relief`);
   verifier(compte('bldg:BuildingPart') === 2 && /<bldg:BuildingPart gml:id="PARTIES_p1"><gml:name>Nef<\/gml:name><bldg:measuredHeight uom="m">3\.000</.test(gml)
            && /<bldg:BuildingPart gml:id="PARTIES_p2"><gml:name>Tour<\/gml:name><bldg:measuredHeight uom="m">5\.000</.test(gml),

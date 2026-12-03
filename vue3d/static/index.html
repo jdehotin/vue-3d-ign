@@ -995,6 +995,7 @@
                         <button type="button" class="toggle on" id="x-enp" title="Espaces naturels protégés (MNHN/INPN) : aplats.">Espaces protégés</button>
                         <button type="button" class="toggle on" id="x-zones-humides" title="Zones humides BDZH (OFB/IGN) : aplats.">Zones humides</button>
                         <button type="button" class="toggle on" id="x-cadastre" title="Parcelles cadastrales (Parcellaire Express IGN) : contours.">Cadastre</button>
+                        <button type="button" class="toggle on" id="x-lignes-sncf" title="Lignes ferroviaires du Réseau Ferré National (SNCF Open Data) : rubans drapés sur le relief.">Lignes SNCF</button>
                         <button type="button" class="toggle on" id="x-routes" title="Tronçons de route, chemins et sentiers de la BD TOPO, drapés sur le relief.">Routes et chemins</button>
                         <button type="button" class="toggle on" id="x-eau" title="Étendues et cours d'eau de la BD TOPO, drapés sur le relief.">Hydrographie</button>
                         <button type="button" class="toggle on" id="x-ouvrages" title="Murs, ponts, voies ferrées et terrains de sport de la BD TOPO : murs et tabliers en volumes, voies et terrains drapés sur le relief.">Ouvrages</button>
@@ -7838,6 +7839,7 @@ const groupeLignesSNCF = new THREE.Group();
 scene.add(groupeLignesSNCF);
 let LIGNES_SNCF = null;
 let lignesSNCFConstruites = false;
+const lignesSNCFPosees = [];    // { donnees, tris } — pour l'export
 
 function construireLignesSNCF() {
     if (!LIGNES_SNCF || !reliefRegle || lignesSNCFConstruites) return;
@@ -7855,6 +7857,7 @@ function construireLignesSNCF() {
                     + (l.libelle ? `<br>${l.libelle}` : '')
                     + '<br><i>SNCF Open Data</i>',
             };
+            lignesSNCFPosees.push({ donnees: l, tris });
         }
     }
     placerDrapes();
@@ -11930,6 +11933,7 @@ const ENTITES_IFC = {
     enp: ['IFCGEOGRAPHICELEMENT', 'USERDEFINED', 'Espace naturel protégé'],
     zone_humide: ['IFCGEOGRAPHICELEMENT', 'USERDEFINED', 'Zone humide'],
     parcelle: ['IFCGEOGRAPHICELEMENT', 'USERDEFINED', 'Parcelle cadastrale'],
+    ligne_sncf: ['IFCGEOGRAPHICELEMENT', 'USERDEFINED', 'Ligne ferroviaire'],
 };
 
 /**
@@ -12500,7 +12504,7 @@ const COUCHE_DU_GENRE = {
     aerodrome: 'aerodromes', piste: 'aerodromes', poste: 'postes', haie: 'haies',
     reseau: 'reseaux', reseau_gaz: 'gaz', panneau_solaire: 'panneaux',
     zone_inondable: 'inondations', enp: 'enp', zone_humide: 'zones_humides',
-    parcelle: 'cadastre',
+    parcelle: 'cadastre', ligne_sncf: 'lignes_sncf',
 };
 // Le nom de chaque couche dans celui de son fichier : sans accent ni espace,
 // lisible dans une liste de fichiers ou un projet Trimble Connect.
@@ -12511,7 +12515,7 @@ const FICHIERS_COUCHES = {
     reseaux: 'reseaux', gaz: 'reseaux-gaz', panneaux: 'panneaux-solaires',
     postes_enedis: 'postes-hta-bt', inondations: 'zones-inondables',
     enp: 'espaces-proteges', zones_humides: 'zones-humides',
-    cadastre: 'cadastre',
+    cadastre: 'cadastre', lignes_sncf: 'lignes-sncf',
 };
 
 /**
@@ -12944,7 +12948,7 @@ function modeleExport(options) {
     if (options.aerodromes || options.postes || options.haies
         || options.reseaux || options.gaz || options.panneaux || options.postes_enedis
         || options.routes || options.eau || options.lignes || options.ouvrages
-        || options.inondations || options.enp || options.zones_humides) {
+        || options.inondations || options.enp || options.zones_humides || options.lignes_sncf) {
         const exagEmp = exagVert, reliefEmp = relief;
         exagVert = 1; relief = true;
         try {
@@ -12981,6 +12985,25 @@ function modeleExport(options) {
                     if (!facettes.faces.length) continue;
                     elements.push(elementRoute(donnees, facettes, elements.length));
                     compte.routes++;
+                }
+            }
+            if (options.lignes_sncf) {
+                for (const { donnees: l, tris } of lignesSNCFPosees) {
+                    const facettes = facettesDrapes(tris, DECALAGE_LIGNES_SNCF, versIfc);
+                    if (!facettes.faces.length) continue;
+                    elements.push({
+                        cle: `ligne_sncf|${l.code_ligne || ''}|${elements.length}`,
+                        genre: 'ligne_sncf',
+                        nom: `Ligne ${l.code_ligne || ''}`,
+                        description: l.libelle || 'Ligne ferroviaire SNCF Open Data',
+                        tag: null,
+                        proprietes: { nom: 'VueIGN_LigneSNCF', valeurs: [
+                            ['CodeLigne', 'IFCLABEL', l.code_ligne],
+                            ['Statut', 'IFCLABEL', l.libelle],
+                        ] },
+                        maillages: [{ style: 'route', facettes }],
+                    });
+                    compte.lignes_sncf = (compte.lignes_sncf || 0) + 1;
                 }
             }
             if (options.reseaux) {
@@ -13279,7 +13302,8 @@ const optionsExport = { relief: true, batiments: true, arbres: true, masses: fal
                         aerodromes: true, postes: true, haies: true,
                         monuments: true, reseaux: true, gaz: true, panneaux: true,
                         postes_enedis: true, inondations: true,
-                        enp: true, zones_humides: true, cadastre: true };
+                        enp: true, zones_humides: true, cadastre: true,
+                        lignes_sncf: true };
 const COUCHES_EXPORT = [['relief', 'x-relief'], ['batiments', 'x-batiments'],
                         ['arbres', 'x-arbres'], ['masses', 'x-masses'],
                         ['routes', 'x-routes'], ['eau', 'x-eau'], ['ouvrages', 'x-ouvrages'], ['lignes', 'x-lignes'],
@@ -13290,7 +13314,7 @@ const COUCHES_EXPORT = [['relief', 'x-relief'], ['batiments', 'x-batiments'],
                         ['panneaux', 'x-panneaux'], ['postes_enedis', 'x-postes-enedis'],
                         ['inondations', 'x-inondations'],
                         ['enp', 'x-enp'], ['zones_humides', 'x-zones-humides'],
-                        ['cadastre', 'x-cadastre']];
+                        ['cadastre', 'x-cadastre'], ['lignes_sncf', 'x-lignes-sncf']];
 for (const [cle, id] of COUCHES_EXPORT) {
     const bouton = document.getElementById(id);
     bouton.dataset.titre = bouton.title;          // etatCouchesExport() le remplace
@@ -14229,6 +14253,7 @@ function resumeExport(modele, choix) {
             choix.arbres && (vegPrete ? nombre(c.arbres, 'arbre') : 'pas d\'arbres (hors LiDAR HD)'),
             choix.masses && vegPrete && nombre(c.masses, 'masse'),
             choix.routes && nombre(c.routes, 'tronçon'),
+            choix.lignes_sncf && c.lignes_sncf > 0 && nombre(c.lignes_sncf, 'tronçon SNCF'),
             choix.eau && nombreDe(c.surfacesEau, "surface d'eau"),
             choix.eau && nombreDe(c.coursEau, "cours d'eau"),
             choix.aerodromes && `${c.aerodromes.toLocaleString('fr-FR')} aérodrome(s) ou piste(s)`,
