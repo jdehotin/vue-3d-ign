@@ -705,8 +705,8 @@
                 <button class="toggle" id="t-bornes" title="Bornes de recharge pour véhicules électriques (base nationale IRVE, data.gouv.fr) autour du point : lues au premier clic">Bornes de recharge</button>
                 <button class="toggle" id="t-inondations" disabled title="Surfaces inondables des territoires à risque important d'inondation (Géorisques), par scénario : fréquent, moyen, rare">Zones inondables</button>
                 <button class="toggle" id="t-enp" disabled title="Espaces naturels protégés (MNHN/INPN) : parcs nationaux et régionaux, réserves naturelles, Natura 2000, ZNIEFF…">Espaces protégés</button>
-                <button class="toggle" id="t-zones-humides" hidden title="Zones humides de la BD Zones Humides (OFB/IGN) : prairies humides, marais, tourbières…">Zones humides</button>
-                <button class="toggle" id="t-cadastre" hidden title="Parcelles cadastrales (Parcellaire Express IGN) : contours et numéros de parcelle au clic">Cadastre</button>
+                <button class="toggle" id="t-zones-humides" disabled title="Zones humides effectives et tourbières (IGN — BCAE)">Zones humides</button>
+                <button class="toggle" id="t-cadastre" disabled title="Parcelles cadastrales (Parcellaire Express IGN) : contours et numéros de parcelle au clic">Cadastre</button>
             </div>
             <!-- Toutes les sources, leur provenance et leur licence : charger ou
                  non chacune, afficher ses couches, épingler celles qui restent
@@ -7701,7 +7701,6 @@ function construireZonesHumides() {
     }
     placerDrapes();
     const bouton = document.getElementById('t-zones-humides');
-    bouton.hidden = false;
     const zonesPresentes = !!groupeZonesHumides.children.length;
     bouton.disabled = !zonesPresentes;
     bouton.classList.toggle('on', zonesPresentes);
@@ -7783,7 +7782,6 @@ function construireCadastre() {
     }
     placerDrapes();
     const bouton = document.getElementById('t-cadastre');
-    bouton.hidden = false;
     const parcellesPresentes = !!groupeCadastre.children.length;
     document.getElementById('etat-cadastre').hidden = true;
     bouton.disabled = !parcellesPresentes;
