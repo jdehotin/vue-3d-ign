@@ -69,7 +69,10 @@ def client(tmp_path):
                                  lire_reseaux=lire_reseaux,
                                  lire_postes_enedis=lire_postes_enedis,
                                  lire_nuage=lire_nuage,
-                                 lire_enp=lambda *b: {})
+                                 lire_enp=lambda *b: {},
+                                 lire_zones_humides=lambda *b: [],
+                                 lire_cadastre=lambda *b: {"features": []},
+                                 lire_lignes_sncf=lambda *b: [])
     client = appli.test_client()
     client.lectures_nuage = lectures_nuage
     return client
@@ -589,6 +592,9 @@ def client_quota(tmp_path):
                                     lire_postes_enedis=lambda *b: None,
                                     lire_nuage=lambda *b: None,
                                     lire_enp=lambda *b: {},
+                                    lire_zones_humides=lambda *b: [],
+                                    lire_cadastre=lambda *b: {"features": []},
+                                    lire_lignes_sncf=lambda *b: [],
                                     **options).test_client()
     return creer
 

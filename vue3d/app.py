@@ -74,6 +74,7 @@ from .emprises import fetch_emprises
 from .cadastre import fetch_cadastre
 from .lignes_sncf import fetch_lignes_sncf
 from .enp import fetch_enp
+from .zones_humides import fetch_zones_humides
 from .monuments import fetch_monuments
 from .nuage import fetch_nuage
 from .ouvrages import fetch_ouvrages
@@ -471,8 +472,8 @@ def creer_app(dossier_cache=None, construire=construire_scene, lire_monuments=fe
               lire_nuage=fetch_nuage, lire_dpe=fetch_dpe, lire_mer=fetch_mer,
               lire_tuile=fetch_tuile, quota=None, proxy=None, relectures=None,
               lire_bornes=fetch_bornes, lire_georisques=None,
-              lire_enp=fetch_enp, lire_zones_humides=None, lire_cadastre=None,
-              lire_lignes_sncf=None):
+              lire_enp=fetch_enp, lire_zones_humides=fetch_zones_humides,
+              lire_cadastre=fetch_cadastre, lire_lignes_sncf=fetch_lignes_sncf):
     """`lire_georisques` : {couche: lecture}, doublures des lectures de
     vue3d/georisques.py pour les tests.
     `construire`, `lire_monuments`, `lire_ouvrages`, `lire_emprises`,
