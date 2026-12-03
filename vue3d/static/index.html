@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#264fc4" />
-    <title>Vue 3D IGN</title>
+    <title>Vue 3D</title>
     <!-- L'accueil : la carte du site, avant que la scène ne se construise.
          Leaflet, lui, ne sert qu'à cette carte. -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -565,7 +565,7 @@
         <header class="accueil-tete">
             <div class="accueil-logo">◈</div>
             <div>
-                <h1>Vue 3D IGN</h1>
+                <h1>Vue 3D</h1>
                 <p id="accueil-projet">Projet</p>
             </div>
             <span class="accueil-badge">Choix du site</span>
@@ -618,7 +618,7 @@
     <div id="panel">
         <header>
             <button type="button" id="btn-fermer-tiroir" aria-label="Fermer le panneau">×</button>
-            <h1>Vue 3D IGN</h1>
+            <h1>Vue 3D</h1>
             <div id="nom-point" hidden></div>
             <div class="sub" id="coord-point">—</div>
             <form id="form-point" class="form-point" role="search" autocomplete="off">
@@ -2343,7 +2343,7 @@ document.getElementById('form-point').addEventListener('submit', async e => {
     if (nom) { nomPoint.textContent = nom; nomPoint.hidden = false; }
     const dedans = (a, b) => a.toLocaleLowerCase('fr').includes(b.toLocaleLowerCase('fr'));
     const titre = [...new Set([choisi && !(adresse && dedans(adresse, choisi)) ? choisi : null, adresse || nom])].filter(Boolean);
-    if (titre.length) document.title = `${titre.join(' — ')} · Vue 3D IGN`;
+    if (titre.length) document.title = `${titre.join(' — ')} · Vue 3D`;
 })();
 const selectZone = document.getElementById('in-zone');
 // Une zone hors des choix proposés (?zone=850) s'ajoute à la liste. Un contour
