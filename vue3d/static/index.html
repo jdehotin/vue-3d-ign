@@ -536,7 +536,7 @@
     })();
     // Le jeton Trimble Connect, reçu dès le chargement : l'extension le poste
     // une fois la page ouverte, mais le module de la scène ne s'exécute qu'au
-    // clic sur « Ouvrir la Vue 3D IGN » — son écouteur arrivait trop tard et le
+    // clic sur « Ouvrir la vue 3D » — son écouteur arrivait trop tard et le
     // bouton « Enregistrer dans le projet » restait caché. Gardé ici, il est
     // relu par le module, qui écoute en plus l'événement 'vue3d-auth'.
     (() => {
@@ -559,7 +559,7 @@
 </head>
 <body>
 <!-- L'accueil : le choix du site sur une carte, avant la scène. La recherche
-     n'y déplace que la carte ; la vue 3D ne part qu'au clic sur « Ouvrir ». -->
+     n'y déplace que la carte ; la vue 3D ne part qu'au clic sur « Ouvrir la vue 3D ». -->
 <div id="accueil">
     <div class="accueil-carte">
         <header class="accueil-tete">
@@ -605,7 +605,7 @@
                 </dl>
                 <div class="accueil-actions">
                     <button type="button" class="secondaire" id="accueil-position">Ma position</button>
-                    <button type="button" class="principal" id="accueil-ouvrir">Ouvrir la Vue 3D IGN →</button>
+                    <button type="button" class="principal" id="accueil-ouvrir">Ouvrir la vue 3D →</button>
                 </div>
                 <p class="accueil-mention">La vue 3D ne se construit qu'au clic : la carte ne charge que ses tuiles.</p>
             </aside>
@@ -1232,7 +1232,7 @@ coordonnées absolues.">
     }
 
     // La scène n'est plus demandée au chargement : l'accueil attend le clic
-    // sur « Ouvrir la Vue 3D IGN », qui écrit le point et l'emprise dans
+    // sur « Ouvrir la vue 3D », qui écrit le point et l'emprise dans
     // l'URL puis appelle DEMARRER_VUE3D(). Le module, plus bas, attend PRET,
     // et n'est lui-même appelé qu'à ce clic : three.js ne se télécharge pas
     // avant. Un lien direct avec ?lat=…&lon=… (partage, historique) passe
@@ -1252,7 +1252,7 @@ coordonnées absolues.">
 <script>
 // --- L'accueil : le choix du site sur la carte ---------------------------------
 // Rien ici ne demande la scène : la recherche et les clics ne déplacent que la
-// carte. « Ouvrir la Vue 3D IGN » écrit le point et l'emprise dans l'URL, puis
+// carte. « Ouvrir la vue 3D » écrit le point et l'emprise dans l'URL, puis
 // réveille le module (DEMARRER_VUE3D + demarrerVue3d).
 (() => {
     'use strict';
@@ -1793,7 +1793,7 @@ coordonnées absolues.">
             accueil.hidden = false;
             accueil.classList.remove('cache');
             bouton.disabled = false;
-            bouton.textContent = 'Ouvrir la Vue 3D IGN →';
+            bouton.textContent = 'Ouvrir la vue 3D →';
             aide(`La vue 3D n'a pas pu démarrer : ${err.message}`);
         };
         if (typeof window.demarrerVue3d === 'function') window.demarrerVue3d().catch(rouvrir);
@@ -1814,7 +1814,7 @@ coordonnées absolues.">
 }
 </script>
 <script type="module">
-// Rien ne s'exécute ici avant le clic sur « Ouvrir la Vue 3D IGN » de
+// Rien ne s'exécute ici avant le clic sur « Ouvrir la vue 3D » de
 // l'accueil : le module pose la fonction, l'accueil l'appelle. Les imports
 // sont dynamiques pour la même raison — three.js (1 Mo) n'est pas téléchargé
 // par une page qui n'affiche qu'une carte. Le contexte du module reste le
@@ -7757,27 +7757,16 @@ function construireCadastre() {
     cadastreConstruits = true;
     for (const p of CADASTRE.parcelles) {
         const mat = new THREE.MeshStandardMaterial({
-            color: COULEUR_CADASTRE, side: THREE.DoubleSide,
-            transparent: true, opacity: 0.0,
-            wireframe: false, depthWrite: false,
+            color: COULEUR_CADASTRE, roughness: 0.9,
+            transparent: true, opacity: 0.25, depthWrite: false,
+            polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
         });
         const surface = `${p.contenance != null ? p.contenance + ' m²' : ''}`;
         const info = `<b>${p.section || ''}${p.numero || ''}</b>`
             + (surface ? `<br>${surface}` : '')
             + `<br><i>IGN — Parcellaire Express</i>`;
-        const facettes = poserAplatRisque(p.geometrie, mat, groupeCadastre,
+        poserAplatRisque(p.geometrie, mat, groupeCadastre,
             DECALAGE_CADASTRE, info, { couche: 'cadastre', donnees: p });
-        // Contour visible par-dessus l'aplat transparent
-        const contourMat = new THREE.LineBasicMaterial({ color: COULEUR_CADASTRE });
-        if (facettes && facettes.length) {
-            const pts = [];
-            for (let i = 0; i < facettes.length; i += 9) {
-                pts.push(new THREE.Vector3(facettes[i], facettes[i+1], facettes[i+2]));
-                pts.push(new THREE.Vector3(facettes[i+3], facettes[i+4], facettes[i+5]));
-                pts.push(new THREE.Vector3(facettes[i+6], facettes[i+7], facettes[i+8]));
-                pts.push(new THREE.Vector3(facettes[i], facettes[i+1], facettes[i+2]));
-            }
-        }
         cadastrePoses.push({ donnees: p });
     }
     placerDrapes();
@@ -13204,7 +13193,7 @@ const optionsExport = { relief: true, batiments: true, arbres: true, masses: fal
                         aerodromes: true, postes: true, haies: true,
                         monuments: true, reseaux: true, gaz: true, panneaux: true,
                         postes_enedis: true, inondations: true,
-                        enp: true, zones_humides: true };
+                        enp: true, zones_humides: true, cadastre: true };
 const COUCHES_EXPORT = [['relief', 'x-relief'], ['batiments', 'x-batiments'],
                         ['arbres', 'x-arbres'], ['masses', 'x-masses'],
                         ['routes', 'x-routes'], ['eau', 'x-eau'], ['ouvrages', 'x-ouvrages'], ['lignes', 'x-lignes'],
