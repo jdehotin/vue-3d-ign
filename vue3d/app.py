@@ -19,6 +19,7 @@
     GET /api/enp?lat=…&lon=…         les espaces naturels protégés (INPN), couche à part
     GET /api/zones_humides?lat=…&lon=…  zones humides et tourbières BCAE (Géoplateforme IGN)
     GET /api/cadastre?lat=…&lon=…       parcelles cadastrales (Parcellaire Express, Géoplateforme IGN)
+    GET /api/lignes_sncf?lat=…&lon=…    lignes ferroviaires du RFN (SNCF Open Data)
     GET /api/dpe?lat=…&lon=…         les DPE de l'ADEME, à la demande de la page seulement
     GET /api/bornes?lat=…&lon=…      les bornes de recharge (IRVE, data.gouv.fr), de même
     GET /api/georisques/<couche>?lat=…&lon=…   inondations (surfaces inondables des TRI)
@@ -71,6 +72,7 @@ from .bornes import fetch_bornes
 from .dpe import fetch_dpe
 from .emprises import fetch_emprises
 from .cadastre import fetch_cadastre
+from .lignes_sncf import fetch_lignes_sncf
 from .enp import fetch_enp
 from .monuments import fetch_monuments
 from .nuage import fetch_nuage
@@ -82,7 +84,7 @@ from .polygone import Polygone
 from .panneaux import lecteur as lecteur_panneaux
 from .scene import (COUCHES_GEORISQUES, GeorisquesIndisponibles)
 from .scene import (NOM_BORNES, NOM_CADASTRE, NOM_DPE, NOM_EMPRISES, NOM_ENP,
-                    NOM_MONUMENTS,
+                    NOM_LIGNES_SNCF, NOM_MONUMENTS,
                     NOM_NUAGE, NOM_NUAGE_PROCHE, NOM_ORTHO,
                     NOM_OUVRAGES, NOM_PANNEAUX, NOM_POSTES_ENEDIS, NOM_RESEAUX,
                     NOM_SCENE, NOM_ZONES_HUMIDES,
@@ -91,7 +93,8 @@ from .scene import (NOM_BORNES, NOM_CADASTRE, NOM_DPE, NOM_EMPRISES, NOM_ENP,
                     DpeIndisponibles,
                     ENPIndisponibles,
                     EmprisesIndisponibles,
-                    HorsEmprise, MonumentsIndisponibles, NuageIndisponible,
+                    HorsEmprise, LignesSNCFIndisponibles, MonumentsIndisponibles,
+                    NuageIndisponible,
                     OuvragesIndisponibles,
                     PanneauxIndisponibles, PostesEnedisIndisponibles,
                     ReconstructionRefusee, ReseauxIndisponibles,
@@ -468,7 +471,8 @@ def creer_app(dossier_cache=None, construire=construire_scene, lire_monuments=fe
               lire_nuage=fetch_nuage, lire_dpe=fetch_dpe, lire_mer=fetch_mer,
               lire_tuile=fetch_tuile, quota=None, proxy=None, relectures=None,
               lire_bornes=fetch_bornes, lire_georisques=None,
-              lire_enp=fetch_enp, lire_zones_humides=None, lire_cadastre=None):
+              lire_enp=fetch_enp, lire_zones_humides=None, lire_cadastre=None,
+              lire_lignes_sncf=None):
     """`lire_georisques` : {couche: lecture}, doublures des lectures de
     vue3d/georisques.py pour les tests.
     `construire`, `lire_monuments`, `lire_ouvrages`, `lire_emprises`,
@@ -479,7 +483,7 @@ def creer_app(dossier_cache=None, construire=construire_scene, lire_monuments=fe
     réseau ni registre. `lire_vehicules` : de `vehicules.lecteur()` ;
     None, le service n'a ni véhicules, ni piscines, ni navires.
     `lire_panneaux` : de `panneaux.lecteur()` ; None, pas de panneaux.
-    `lire_enp`, `lire_zones_humides` et `lire_cadastre` : injectables pour les tests.
+    `lire_enp`, `lire_zones_humides`, `lire_cadastre` et `lire_lignes_sncf` : injectables pour les tests.
     `lire_tuile` : (couche, z, x, y) -> octets d'une tuile WMTS de l'IGN.
     `quota` : scènes neuves par heure et par adresse IP, 0 sans limite ;
     `proxy` : proxys devant le service, dont on croit `X-Forwarded-For`.
@@ -511,7 +515,7 @@ def creer_app(dossier_cache=None, construire=construire_scene, lire_monuments=fe
                   lire_mer=lire_mer, lire_bornes=lire_bornes,
                   lire_georisques=lire_georisques,
                   lire_enp=lire_enp, lire_zones_humides=lire_zones_humides,
-                  lire_cadastre=lire_cadastre)
+                  lire_cadastre=lire_cadastre, lire_lignes_sncf=lire_lignes_sncf)
     # Hors du dossier des versions de scène : une tuile ne dépend pas de
     # SCENE_VERSION.
     stock = Stock(os.path.join(cache.dossier, "tuiles"), lire=lire_tuile)
@@ -657,6 +661,8 @@ def creer_app(dossier_cache=None, construire=construire_scene, lire_monuments=fe
                 return cache.obtenir_zones_humides(*p, construire=construire, zone=zone), None
             if couche == NOM_CADASTRE:
                 return cache.obtenir_cadastre(*p, construire=construire, zone=zone), None
+            if couche == NOM_LIGNES_SNCF:
+                return cache.obtenir_lignes_sncf(*p, construire=construire, zone=zone), None
             if couche == NOM_NUAGE:
                 return cache.obtenir_nuage(*p, construire=construire, zone=zone), None
             if couche == NOM_NUAGE_PROCHE:
@@ -688,6 +694,7 @@ def creer_app(dossier_cache=None, construire=construire_scene, lire_monuments=fe
                 cache.prelire_enp(*p, zone=zone)
                 cache.prelire_zones_humides(*p, zone=zone)
                 cache.prelire_cadastre(*p, zone=zone)
+                cache.prelire_lignes_sncf(*p, zone=zone)
             return cache.obtenir(*p, construire=construire, zone=zone), None
         except HorsEmprise as exc:
             return None, erreur(422, str(exc))
@@ -761,6 +768,10 @@ def creer_app(dossier_cache=None, construire=construire_scene, lire_monuments=fe
         except CadastreIndisponible as exc:
             app.logger.warning("Cadastre indisponible pour %s : %s", p, exc)
             return None, erreur(503, f"Le WFS Parcellaire Express n'a pas répondu ({exc}). "
+                                "Rien n'a été mis en cache : réessayez dans quelques instants.")
+        except LignesSNCFIndisponibles as exc:
+            app.logger.warning("Lignes SNCF indisponibles pour %s : %s", p, exc)
+            return None, erreur(503, f"L'API SNCF Open Data n'a pas répondu ({exc}). "
                                 "Rien n'a été mis en cache : réessayez dans quelques instants.")
         except VehiculesDesactives as exc:
             return None, erreur(400, f"{exc} : détecteurs de ce service : "
@@ -995,6 +1006,15 @@ def creer_app(dossier_cache=None, construire=construire_scene, lire_monuments=fe
         if err:
             return err
         return servir_gzip(dossier, NOM_CADASTRE)
+
+    @app.get("/api/lignes_sncf")
+    def lignes_sncf():
+        """Lignes ferroviaires du RFN (SNCF Open Data),
+        demandées par la page une fois la scène affichée."""
+        dossier, err = dossier_scene(couche=NOM_LIGNES_SNCF)
+        if err:
+            return err
+        return servir_gzip(dossier, NOM_LIGNES_SNCF)
 
     @app.get("/api/georisques/<couche>")
     def georisques(couche):

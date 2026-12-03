@@ -80,6 +80,7 @@ from .enp import ENP_VERSION, enp_pour_emprise, fetch_enp
 from .zones_humides import (ZONES_HUMIDES_VERSION, zones_humides_pour_emprise,
                              fetch_zones_humides)
 from .cadastre import CADASTRE_VERSION, cadastre_pour_emprise, fetch_cadastre
+from .lignes_sncf import LIGNES_SNCF_VERSION, lignes_sncf_pour_emprise, fetch_lignes_sncf
 from .eau import (COUCHE_COURS_EAU, COUCHE_SURFACES_EAU, eau_pour_emprise,
                   masque_eau)
 from .emprises import EMPRISES_VERSION, emprises_pour_emprise, fetch_emprises
@@ -264,6 +265,7 @@ NOM_POSTES_ENEDIS = f"postes-enedis-v{POSTES_ENEDIS_VERSION}.json.gz"
 NOM_ENP = f"enp-v{ENP_VERSION}.json.gz"
 NOM_ZONES_HUMIDES = f"zones-humides-v{ZONES_HUMIDES_VERSION}.json.gz"
 NOM_CADASTRE = f"cadastre-v{CADASTRE_VERSION}.json.gz"
+NOM_LIGNES_SNCF = f"lignes-sncf-v{LIGNES_SNCF_VERSION}.json.gz"
 # Les couches de Géorisques (vue3d/georisques.py) : leur fichier et leur
 # assemblage. Jamais lues d'avance (voir le module).
 COUCHES_GEORISQUES = {
@@ -382,6 +384,10 @@ class ZonesHumidesIndisponibles(RuntimeError):
 
 class CadastreIndisponible(RuntimeError):
     """Le WFS Parcellaire Express n'a pas répondu : rien n'est mis en cache."""
+
+
+class LignesSNCFIndisponibles(RuntimeError):
+    """L'API SNCF Open Data n'a pas répondu : rien n'est mis en cache."""
 
 
 class GeorisquesIndisponibles(RuntimeError):
@@ -967,7 +973,7 @@ class Cache:
                  lire_dpe=fetch_dpe, lire_mer=fetch_mer,
                  lire_bornes=fetch_bornes, lire_georisques=None,
                  lire_enp=fetch_enp, lire_zones_humides=fetch_zones_humides,
-                 lire_cadastre=fetch_cadastre):
+                 lire_cadastre=fetch_cadastre, lire_lignes_sncf=fetch_lignes_sncf):
         """`lire_georisques` : {couche: lecture d'une emprise}, pour les clés
         de COUCHES_GEORISQUES ; None, celles de vue3d/georisques.py.
         `lire_vehicules` : de `vehicules.lecteur()`, ou une doublure qui a
@@ -1013,6 +1019,7 @@ class Cache:
         self.lire_enp = lire_enp
         self.lire_zones_humides = lire_zones_humides
         self.lire_cadastre = lire_cadastre
+        self.lire_lignes_sncf = lire_lignes_sncf
         self.lire_georisques = {**LECTURES_GEORISQUES, **(lire_georisques or {})}
         self._lectures = {}
         self._taches = {
@@ -1038,6 +1045,8 @@ class Cache:
                 max_workers=1, thread_name_prefix="zones-humides"),
             NOM_CADASTRE: concurrent.futures.ThreadPoolExecutor(
                 max_workers=1, thread_name_prefix="cadastre"),
+            NOM_LIGNES_SNCF: concurrent.futures.ThreadPoolExecutor(
+                max_workers=1, thread_name_prefix="lignes-sncf"),
         }
         if lire_vehicules:
             # Un seul fil pour toutes les détections : chacune occupe déjà
@@ -1545,6 +1554,10 @@ class Cache:
         """Lance la lecture du WFS Parcellaire Express en tâche de fond."""
         self._prelire(NOM_CADASTRE, lat, lon, self.lire_cadastre, zone)
 
+    def prelire_lignes_sncf(self, lat, lon, zone=None):
+        """Lance la lecture de l'API SNCF Open Data en tâche de fond."""
+        self._prelire(NOM_LIGNES_SNCF, lat, lon, self.lire_lignes_sncf, zone)
+
     def obtenir_cadastre(self, lat, lon, construire=construire, zone=None):
         """Chemin du dossier où la couche cadastre du point est écrite.
 
@@ -1555,6 +1568,19 @@ class Cache:
             NOM_CADASTRE, lat, lon, construire, self.lire_cadastre,
             lambda message: CadastreIndisponible(f"cadastre illisible : {message}"),
             lambda bbox, brut, scene: cadastre_pour_emprise(
+                *bbox, brut, polygone=zone if isinstance(zone, Polygone) else None),
+            zone=zone)
+
+    def obtenir_lignes_sncf(self, lat, lon, construire=construire, zone=None):
+        """Chemin du dossier où la couche lignes SNCF du point est écrite.
+
+        Raises:
+            LignesSNCFIndisponibles si l'API SNCF Open Data n'a pas répondu.
+        """
+        return self._obtenir_couche(
+            NOM_LIGNES_SNCF, lat, lon, construire, self.lire_lignes_sncf,
+            lambda message: LignesSNCFIndisponibles(f"lignes SNCF illisibles : {message}"),
+            lambda bbox, brut, scene: lignes_sncf_pour_emprise(
                 *bbox, brut, polygone=zone if isinstance(zone, Polygone) else None),
             zone=zone)
 

@@ -13,6 +13,14 @@ messages de commit et dans les commentaires des modules.
 
 ## Scène v16 — 26 octobre 2026
 
+- **Couche Lignes SNCF** (3 décembre 2026) : tronçons du Réseau Ferré National
+  (RFN) depuis l'open data SNCF (`formes-des-lignes-du-rfn`, API ODS v2.1).
+  Couche à part (`NOM_LIGNES_SNCF`, route `/api/lignes_sncf`), rubans (3 m)
+  drapés sur le relief, colorés par statut (bordeaux pour les exploitées, gris
+  pour les neutralisées). Code ligne et statut en infobulle au clic. Filtre par
+  distance autour du centre de la scène + découpe shapely à l'emprise exacte.
+  Présente dans l'AFFICHAGE par défaut. Licence ODbL.
+
 - **Couche Cadastre** (3 décembre 2026) : parcelles cadastrales issues du WFS
   Parcellaire Express de la Géoplateforme IGN
   (`CADASTRALPARCELS.PARCELLAIRE_EXPRESS:parcelle`). Couche à part

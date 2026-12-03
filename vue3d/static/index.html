@@ -707,6 +707,7 @@
                 <button class="toggle" id="t-enp" disabled title="Espaces naturels protégés (MNHN/INPN) : parcs nationaux et régionaux, réserves naturelles, Natura 2000, ZNIEFF…">Espaces protégés</button>
                 <button class="toggle" id="t-zones-humides" disabled title="Zones humides effectives et tourbières (IGN — BCAE)">Zones humides</button>
                 <button class="toggle" id="t-cadastre" disabled title="Parcelles cadastrales (Parcellaire Express IGN) : contours et numéros de parcelle au clic">Cadastre</button>
+                <button class="toggle" id="t-lignes-sncf" disabled title="Lignes ferroviaires du Réseau Ferré National (SNCF Open Data) : code ligne et statut au clic">Lignes SNCF</button>
             </div>
             <!-- Toutes les sources, leur provenance et leur licence : charger ou
                  non chacune, afficher ses couches, épingler celles qui restent
@@ -858,6 +859,7 @@
             <div id="etat-enp" class="etat-couche" role="status" hidden><i class="roue"></i><span></span></div>
             <div id="etat-zones-humides" class="etat-couche" role="status" hidden><i class="roue"></i><span></span></div>
             <div id="etat-cadastre" class="etat-couche" role="status" hidden><i class="roue"></i><span></span></div>
+            <div id="etat-lignes-sncf" class="etat-couche" role="status" hidden><i class="roue"></i><span></span></div>
             <div id="etat-nuage" class="etat-couche" role="status" hidden><i class="roue"></i><span></span></div>
             <div id="etat-vehicules" class="etat-couche" role="status" hidden><i class="roue"></i><span></span></div>
             <div id="etat-foncier" class="etat-couche" role="status" hidden><i class="roue"></i><span></span></div>
@@ -5278,6 +5280,7 @@ async function chargerRelief() {
         construireENP();
         construireZonesHumides();
         construireCadastre();
+        construireLignesSNCF();
         construireMesSources();
         construireNuage();
         construireVehicules();
@@ -5371,6 +5374,7 @@ async function chargerRelief() {
     construireENP();
     construireZonesHumides();
     construireCadastre();
+    construireLignesSNCF();
     construireMesSources();
     construireNuage();
     construireVehicules();
@@ -7807,6 +7811,88 @@ async function chargerCadastre(essai = 1) {
         etatCouche('etat-cadastre',
                    `Cadastre indisponible : nouvel essai dans ${ATTENTE_MONUMENTS_S} s.`, true);
         setTimeout(() => chargerCadastre(essai + 1), ATTENTE_MONUMENTS_S * 1000);
+    }
+}
+
+// --- Lignes ferroviaires (SNCF Open Data) ----------------------------------------
+// Tronçons du RFN (/api/lignes_sncf, vue3d/lignes_sncf.py), demandés une fois la
+// scène affichée. Chaque tronçon est un ruban (3 m) drapé sur le relief, coloré
+// par statut : bordeaux pour les lignes exploitées, gris pour les neutralisées.
+const URL_LIGNES_SNCF = `api/lignes_sncf?${REQUETE}`;
+const DECALAGE_LIGNES_SNCF = ROUTE_DECALAGE;
+const LARGEUR_LIGNE_SNCF = 3;
+const COULEUR_LIGNE_SNCF = {
+    "Exploitée":           0x6d4c41,
+    "En service":          0x6d4c41,
+    "Neutralisée":         0x757575,
+    "Fermée":              0x9e9e9e,
+};
+function matLigneSNCF(libelle) {
+    const c = COULEUR_LIGNE_SNCF[libelle] || 0x795548;
+    return new THREE.MeshStandardMaterial({
+        color: c, roughness: 0.8, transparent: true, opacity: 0.85,
+        polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+}
+
+const groupeLignesSNCF = new THREE.Group();
+scene.add(groupeLignesSNCF);
+let LIGNES_SNCF = null;
+let lignesSNCFConstruites = false;
+
+function construireLignesSNCF() {
+    if (!LIGNES_SNCF || !reliefRegle || lignesSNCFConstruites) return;
+    lignesSNCFConstruites = true;
+    for (const l of LIGNES_SNCF.lignes) {
+        const lignes = l.geometrie.type === 'MultiLineString' ? l.geometrie.coordinates
+                     : [l.geometrie.coordinates];
+        for (const pts of lignes) {
+            const tris = trianglesRuban(pts, LARGEUR_LIGNE_SNCF);
+            if (!tris.length) continue;
+            const mat = matLigneSNCF(l.libelle);
+            const mesh = maillageDrape(tris, mat, groupeLignesSNCF, DECALAGE_LIGNES_SNCF);
+            mesh.userData = {
+                infobulle: `<b>Ligne ${l.code_ligne || ''}</b>`
+                    + (l.libelle ? `<br>${l.libelle}` : '')
+                    + '<br><i>SNCF Open Data</i>',
+            };
+        }
+    }
+    placerDrapes();
+    const bouton = document.getElementById('t-lignes-sncf');
+    const present = !!groupeLignesSNCF.children.length;
+    bouton.disabled = !present;
+    bouton.classList.toggle('on', present);
+    bouton.addEventListener('click', e => {
+        groupeLignesSNCF.visible = !groupeLignesSNCF.visible;
+        e.currentTarget.classList.toggle('on', groupeLignesSNCF.visible);
+        majCiblesSurvol();
+    });
+    majCiblesSurvol();
+}
+
+async function chargerLignesSNCF(essai = 1) {
+    const retard = setTimeout(
+        () => etatCouche('etat-lignes-sncf', 'Lignes SNCF : chargement…', true),
+        essai === 1 ? RETARD_ETAT_MONUMENTS_MS : 0);
+    try {
+        const r = await requete(URL_LIGNES_SNCF);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const donnees = await r.json();
+        clearTimeout(retard);
+        etatCouche('etat-lignes-sncf', null);
+        if (!donnees) return;
+        LIGNES_SNCF = donnees;
+        construireLignesSNCF();
+    } catch (err) {
+        clearTimeout(retard);
+        if (essai >= ESSAIS_MONUMENTS) {
+            etatCouche('etat-lignes-sncf',
+                       'Lignes SNCF indisponibles : recharger la page pour réessayer.');
+            return;
+        }
+        etatCouche('etat-lignes-sncf',
+                   `Lignes SNCF indisponibles : nouvel essai dans ${ATTENTE_MONUMENTS_S} s.`, true);
+        setTimeout(() => chargerLignesSNCF(essai + 1), ATTENTE_MONUMENTS_S * 1000);
     }
 }
 
@@ -13383,6 +13469,7 @@ const COUCHES_PRESENTES = {
     postes: () => groupePostes.children.length > 0,
     haies: () => groupeHaies.children.length > 0,
     monuments: () => MONUMENTS !== null,
+    lignes_sncf: () => groupeLignesSNCF.children.length > 0,
     reseaux: () => reseauxPoses.length > 0,
     gaz: () => gazPoses.length > 0,
     panneaux: () => groupePanneaux.children.length > 0,
@@ -13440,6 +13527,7 @@ const CHARGEURS_DES_SOURCES = {
     enp: () => chargerENP(),
     zones_humides: () => chargerZonesHumides(),
     cadastre: () => chargerCadastre(),
+    lignes_sncf: () => chargerLignesSNCF(),
 };
 // L'indicateur posé sur la vue par chaque chargeur : il dit l'attente et l'échec.
 const ETATS_DES_SOURCES = {
@@ -13460,7 +13548,8 @@ const SOURCES_DE_REPLI = Object.keys(COUCHES_DES_SOURCES).map(id => ({
 // demo-video, mesure-ecarts-toits). Les autres sont à un clic, dans la fenêtre.
 const EPINGLEES_PAR_DEFAUT = ['t-veg', 't-eau', 't-routes', 't-lignes', 't-mesure', 't-monuments',
                               't-nuage', 't-vehicules', 't-panneaux', 't-dpe', 't-bornes',
-                              't-inondations', 't-enp', 't-gaz', 't-zones-humides', 't-cadastre'];
+                              't-inondations', 't-enp', 't-gaz', 't-zones-humides', 't-cadastre',
+                              't-lignes-sncf'];
 const CLE_DONNEES = 'vue3d.donnees';
 
 // Les épingles sont gardées en écarts aux épingles par défaut, jamais en liste

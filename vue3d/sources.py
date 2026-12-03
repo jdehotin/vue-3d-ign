@@ -22,6 +22,7 @@ Trois modes, ceux que la page connaissait déjà :
 
 from .bornes import BORNES_VERSION
 from .cadastre import CADASTRE_VERSION
+from .lignes_sncf import LIGNES_SNCF_VERSION
 from .dpe import DPE_VERSION
 from .emprises import EMPRISES_VERSION
 from .enp import ENP_VERSION
@@ -114,6 +115,12 @@ SOURCES = (
      "licence": LICENCE_OUVERTE, "lien": GEOSERVICES,
      "description": "Parcelles cadastrales issues du Parcellaire Express IGN, "
                     "avec section, numéro et superficie cadastrale."},
+    {"id": "lignes_sncf", "libelle": "Lignes ferroviaires", "theme": "Transport",
+     "mode": "apres-scene", "version": LIGNES_SNCF_VERSION,
+     "fournisseur": "SNCF Open Data — Formes des lignes du RFN",
+     "licence": "ODbL", "lien": "https://ressources.data.sncf.com/explore/dataset/formes-des-lignes-du-rfn/",
+     "description": "Tronçons de lignes du Réseau Ferré National (RFN) : code, statut "
+                    "(Exploitée, Neutralisée…) et tracé géographique."},
     {"id": "detections", "libelle": "Lus sur l'orthophoto", "theme": "Mobilité",
      "mode": "apres-scene", "version": VEHICULES_VERSION,
      "fournisseur": "Orthophoto IGN, détection RTMDet-R ou YOLO11-OBB",
